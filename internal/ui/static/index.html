@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S3Clone</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f4f5f7;color:#1a1a2e;min-height:100vh;display:flex;flex-direction:column}
+header{background:#1a1a2e;color:#fff;padding:0 24px;height:56px;display:flex;align-items:center;gap:12px;flex-shrink:0}
+header h1{font-size:18px;font-weight:600;letter-spacing:.5px}
+header span{font-size:12px;background:#ffffff22;padding:2px 8px;border-radius:10px}
+.layout{display:flex;flex:1;overflow:hidden;height:calc(100vh - 56px)}
+/* Sidebar */
+.sidebar{width:240px;background:#fff;border-right:1px solid #e1e4e8;display:flex;flex-direction:column;flex-shrink:0}
+.sidebar-header{padding:16px;border-bottom:1px solid #e1e4e8;display:flex;align-items:center;justify-content:space-between}
+.sidebar-header h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#6b7280}
+.bucket-list{flex:1;overflow-y:auto;padding:8px 0}
+.bucket-item{padding:10px 16px;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:14px;border-left:3px solid transparent;transition:all .15s}
+.bucket-item:hover{background:#f4f5f7}
+.bucket-item.active{background:#eef2ff;border-left-color:#4f46e5;color:#4f46e5;font-weight:500}
+.bucket-icon{font-size:18px}
+/* Main */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.toolbar{padding:16px 24px;background:#fff;border-bottom:1px solid #e1e4e8;display:flex;align-items:center;gap:12px}
+.toolbar h2{font-size:16px;font-weight:600;flex:1}
+.breadcrumb{font-size:13px;color:#6b7280;flex:1}
+.content{flex:1;overflow-y:auto;padding:24px}
+/* Drop zone */
+.dropzone{border:2px dashed #d1d5db;border-radius:8px;padding:32px;text-align:center;color:#9ca3af;margin-bottom:20px;transition:all .2s;cursor:pointer}
+.dropzone:hover,.dropzone.over{border-color:#4f46e5;background:#eef2ff;color:#4f46e5}
+.dropzone p{font-size:14px;margin-top:8px}
+/* Table */
+.table-wrap{background:#fff;border:1px solid #e1e4e8;border-radius:8px;overflow:hidden}
+table{width:100%;border-collapse:collapse;font-size:14px}
+thead{background:#f8fafc}
+th{padding:10px 16px;text-align:left;font-size:12px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid #e1e4e8}
+td{padding:11px 16px;border-bottom:1px solid #f0f0f0;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#fafafa}
+.size{color:#6b7280;font-size:13px}
+.date{color:#9ca3af;font-size:13px}
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;border:1px solid transparent;transition:all .15s;text-decoration:none}
+.btn-primary{background:#4f46e5;color:#fff;border-color:#4f46e5}
+.btn-primary:hover{background:#4338ca}
+.btn-outline{background:#fff;color:#374151;border-color:#d1d5db}
+.btn-outline:hover{background:#f4f5f7}
+.btn-danger{background:#fff;color:#dc2626;border-color:#fca5a5}
+.btn-danger:hover{background:#fee2e2}
+.btn-sm{padding:4px 10px;font-size:12px}
+.btn-icon{padding:5px 8px;border-radius:5px;border:1px solid #e1e4e8;background:#fff;cursor:pointer;font-size:14px;transition:all .15s}
+.btn-icon:hover{background:#f4f5f7}
+.actions{display:flex;gap:6px;justify-content:flex-end}
+/* Empty state */
+.empty{text-align:center;padding:60px 20px;color:#9ca3af}
+.empty-icon{font-size:48px;margin-bottom:16px}
+.empty p{font-size:14px}
+/* Modal */
+.modal-backdrop{display:none;position:fixed;inset:0;background:#0006;z-index:100;align-items:center;justify-content:center}
+.modal-backdrop.open{display:flex}
+.modal{background:#fff;border-radius:12px;padding:24px;width:480px;max-width:90vw;box-shadow:0 20px 60px #0003}
+.modal h3{font-size:16px;font-weight:600;margin-bottom:16px}
+.modal-url{background:#f4f5f7;border-radius:6px;padding:10px 12px;font-size:12px;font-family:monospace;word-break:break-all;color:#374151;margin-bottom:16px;border:1px solid #e1e4e8;max-height:80px;overflow-y:auto}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end}
+.input{width:100%;padding:8px 12px;border:1px solid #d1d5db;border-radius:6px;font-size:14px;outline:none;transition:border .15s}
+.input:focus{border-color:#4f46e5;box-shadow:0 0 0 3px #4f46e522}
+.form-group{margin-bottom:16px}
+.form-group label{display:block;font-size:13px;font-weight:500;margin-bottom:6px;color:#374151}
+/* Toast */
+.toast{position:fixed;bottom:24px;right:24px;background:#1a1a2e;color:#fff;padding:12px 18px;border-radius:8px;font-size:13px;z-index:200;opacity:0;transform:translateY(8px);transition:all .3s;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.error{background:#dc2626}
+/* Upload progress */
+.upload-progress{background:#fff;border:1px solid #e1e4e8;border-radius:8px;padding:12px 16px;margin-bottom:16px;display:none}
+.upload-progress.show{display:flex;align-items:center;gap:12px}
+.progress-bar{flex:1;height:6px;background:#e1e4e8;border-radius:3px;overflow:hidden}
+.progress-fill{height:100%;background:#4f46e5;border-radius:3px;transition:width .3s}
+.progress-label{font-size:12px;color:#6b7280;white-space:nowrap}
+/* Tag */
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:500}
+.tag-blue{background:#dbeafe;color:#1d4ed8}
+.no-bucket{display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:12px;color:#9ca3af}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>S3Clone</h1>
+  <span>Object Storage</span>
+</header>
+
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h2>Buckets</h2>
+      <button class="btn btn-primary btn-sm" onclick="openCreateBucket()">+ New</button>
+    </div>
+    <div class="bucket-list" id="bucketList">
+      <div class="empty"><p>Loading…</p></div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+    <div class="toolbar" id="toolbar">
+      <span class="breadcrumb" id="breadcrumb">Select a bucket</span>
+    </div>
+    <div class="content" id="content">
+      <div class="no-bucket">
+        <div style="font-size:48px">🗄️</div>
+        <p>Select a bucket to browse objects</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Modal: Create Bucket -->
+<div class="modal-backdrop" id="modalCreateBucket">
+  <div class="modal">
+    <h3>Create Bucket</h3>
+    <div class="form-group">
+      <label>Bucket name</label>
+      <input class="input" id="newBucketName" placeholder="my-bucket" autocomplete="off">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('modalCreateBucket')">Cancel</button>
+      <button class="btn btn-primary" onclick="createBucket()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Presigned URL -->
+<div class="modal-backdrop" id="modalPresign">
+  <div class="modal">
+    <h3 id="presignTitle">Presigned URL</h3>
+    <div class="modal-url" id="presignURL">Generating…</div>
+    <div class="form-group">
+      <label>Expires in (seconds)</label>
+      <input class="input" id="presignExpires" type="number" value="3600" min="1">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('modalPresign')">Close</button>
+      <button class="btn btn-primary" onclick="copyPresignURL()">Copy URL</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+const api = path => fetch('/ui/api' + path).then(r => r.ok ? r.json() : r.json().then(e => Promise.reject(e.error)));
+const del = path => fetch('/ui/api' + path, {method:'DELETE'});
+const post = (path, body) => fetch('/ui/api' + path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+
+let currentBucket = null;
+let presignBucket = null;
+let presignKey = null;
+let presignMethod = 'GET';
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+
+loadBuckets();
+
+// ── Buckets ───────────────────────────────────────────────────────────────────
+
+async function loadBuckets() {
+  const list = document.getElementById('bucketList');
+  try {
+    const buckets = await api('/buckets');
+    if (!buckets || buckets.length === 0) {
+      list.innerHTML = `<div class="empty"><p>No buckets yet</p></div>`;
+      return;
+    }
+    list.innerHTML = buckets.map(b => `
+      <div class="bucket-item ${b.name === currentBucket ? 'active' : ''}" onclick="selectBucket('${esc(b.name)}')">
+        <span class="bucket-icon">🪣</span>
+        <span>${esc(b.name)}</span>
+      </div>
+    `).join('');
+  } catch(e) {
+    list.innerHTML = `<div class="empty"><p>Error loading buckets</p></div>`;
+  }
+}
+
+function selectBucket(name) {
+  currentBucket = name;
+  document.querySelectorAll('.bucket-item').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.bucket-item').forEach(el => {
+    if (el.querySelector('span:last-child').textContent === name) el.classList.add('active');
+  });
+  loadObjects(name);
+}
+
+function openCreateBucket() {
+  document.getElementById('newBucketName').value = '';
+  openModal('modalCreateBucket');
+  setTimeout(() => document.getElementById('newBucketName').focus(), 100);
+}
+
+async function createBucket() {
+  const name = document.getElementById('newBucketName').value.trim();
+  if (!name) return;
+  try {
+    await post('/buckets', {name});
+    closeModal('modalCreateBucket');
+    toast('Bucket created');
+    await loadBuckets();
+    selectBucket(name);
+  } catch(e) {
+    toast(e || 'Error creating bucket', true);
+  }
+}
+
+async function deleteBucket(name) {
+  if (!confirm(`Delete bucket "${name}" and all its contents?`)) return;
+  try {
+    await del(`/buckets?name=${encodeURIComponent(name)}`);
+    toast('Bucket deleted');
+    if (currentBucket === name) {
+      currentBucket = null;
+      document.getElementById('breadcrumb').textContent = 'Select a bucket';
+      document.getElementById('content').innerHTML = `<div class="no-bucket"><div style="font-size:48px">🗄️</div><p>Select a bucket to browse objects</p></div>`;
+    }
+    await loadBuckets();
+  } catch(e) {
+    toast(e || 'Error', true);
+  }
+}
+
+// ── Objects ───────────────────────────────────────────────────────────────────
+
+async function loadObjects(bucket) {
+  const content = document.getElementById('content');
+  document.getElementById('breadcrumb').innerHTML = `<b>${esc(bucket)}</b>`;
+  content.innerHTML = `<div class="empty"><p>Loading…</p></div>`;
+
+  try {
+    const objects = await api(`/objects?bucket=${encodeURIComponent(bucket)}`);
+    renderObjects(bucket, objects || []);
+  } catch(e) {
+    content.innerHTML = `<div class="empty"><p>Error loading objects: ${esc(String(e))}</p></div>`;
+  }
+}
+
+function renderObjects(bucket, objects) {
+  const content = document.getElementById('content');
+
+  // Toolbar buttons
+  document.getElementById('toolbar').innerHTML = `
+    <span class="breadcrumb"><b>${esc(bucket)}</b></span>
+    <label class="btn btn-outline">
+      📤 Upload
+      <input type="file" multiple style="display:none" onchange="uploadFiles(this.files, '${esc(bucket)}')">
+    </label>
+    <button class="btn btn-danger btn-sm" onclick="deleteBucket('${esc(bucket)}')">🗑 Delete bucket</button>
+  `;
+
+  let html = `
+    <div class="dropzone" id="dropzone" ondrop="onDrop(event,'${esc(bucket)}')" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)">
+      <div style="font-size:28px">📂</div>
+      <p>Drop files here to upload</p>
+    </div>
+    <div class="upload-progress" id="uploadProgress">
+      <span class="progress-label" id="progressLabel">Uploading…</span>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    </div>
+  `;
+
+  if (objects.length === 0) {
+    html += `<div class="empty"><div class="empty-icon">📭</div><p>This bucket is empty</p></div>`;
+  } else {
+    html += `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Key</th>
+              <th>Size</th>
+              <th>Last Modified</th>
+              <th>Type</th>
+              <th style="text-align:right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${objects.map(o => `
+              <tr>
+                <td><span style="font-family:monospace;font-size:13px">${esc(o.key)}</span></td>
+                <td class="size">${fmtSize(o.size)}</td>
+                <td class="date">${fmtDate(o.last_modified)}</td>
+                <td><span class="tag tag-blue">${esc(shortType(o.content_type))}</span></td>
+                <td>
+                  <div class="actions">
+                    <button class="btn-icon" title="Presigned GET" onclick="showPresign('${esc(bucket)}','${esc(o.key)}','GET')">🔗</button>
+                    <button class="btn-icon" title="Presigned PUT" onclick="showPresign('${esc(bucket)}','${esc(o.key)}','PUT')">📤</button>
+                    <button class="btn-icon" title="Download" onclick="download('${esc(bucket)}','${esc(o.key)}')">⬇️</button>
+                    <button class="btn-icon" title="Delete" onclick="deleteObject('${esc(bucket)}','${esc(o.key)}')">🗑</button>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  content.innerHTML = html;
+}
+
+async function deleteObject(bucket, key) {
+  if (!confirm(`Delete "${key}"?`)) return;
+  try {
+    await del(`/objects?bucket=${encodeURIComponent(bucket)}&key=${encodeURIComponent(key)}`);
+    toast('Object deleted');
+    loadObjects(bucket);
+  } catch(e) {
+    toast(e || 'Error', true);
+  }
+}
+
+// ── Upload ────────────────────────────────────────────────────────────────────
+
+function onDrop(e, bucket) {
+  e.preventDefault();
+  document.getElementById('dropzone').classList.remove('over');
+  uploadFiles(e.dataTransfer.files, bucket);
+}
+function onDragOver(e) { e.preventDefault(); document.getElementById('dropzone').classList.add('over'); }
+function onDragLeave()  { document.getElementById('dropzone').classList.remove('over'); }
+
+async function uploadFiles(files, bucket) {
+  if (!files || files.length === 0) return;
+  const progress = document.getElementById('uploadProgress');
+  const fill = document.getElementById('progressFill');
+  const label = document.getElementById('progressLabel');
+  progress.classList.add('show');
+
+  let done = 0;
+  for (const file of files) {
+    label.textContent = `Uploading ${file.name}…`;
+    fill.style.width = Math.round((done / files.length) * 100) + '%';
+    try {
+      // Get presigned PUT URL
+      const expires = 300;
+      const r = await fetch(`/ui/api/presign?bucket=${encodeURIComponent(bucket)}&key=${encodeURIComponent(file.name)}&method=PUT&expires=${expires}`);
+      const {url} = await r.json();
+
+      // PUT directly to S3 endpoint
+      const res = await fetch(url, {
+        method: 'PUT',
+        body: file,
+        headers: {'Content-Type': file.type || 'application/octet-stream'}
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch(e) {
+      toast(`Failed to upload ${file.name}: ${e.message}`, true);
+    }
+    done++;
+  }
+
+  fill.style.width = '100%';
+  label.textContent = `Done`;
+  setTimeout(() => progress.classList.remove('show'), 1500);
+  toast(`${done} file(s) uploaded`);
+  loadObjects(bucket);
+}
+
+async function download(bucket, key) {
+  try {
+    const r = await fetch(`/ui/api/presign?bucket=${encodeURIComponent(bucket)}&key=${encodeURIComponent(key)}&method=GET&expires=300`);
+    const {url} = await r.json();
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = key.split('/').pop();
+    a.click();
+  } catch(e) {
+    toast('Could not generate download link', true);
+  }
+}
+
+// ── Presign modal ─────────────────────────────────────────────────────────────
+
+async function showPresign(bucket, key, method) {
+  presignBucket = bucket;
+  presignKey = key;
+  presignMethod = method;
+  document.getElementById('presignTitle').textContent = `Presigned ${method} — ${key}`;
+  document.getElementById('presignURL').textContent = 'Generating…';
+  openModal('modalPresign');
+  await refreshPresign();
+}
+
+async function refreshPresign() {
+  const expires = document.getElementById('presignExpires').value || 3600;
+  document.getElementById('presignURL').textContent = 'Generating…';
+  try {
+    const r = await fetch(`/ui/api/presign?bucket=${encodeURIComponent(presignBucket)}&key=${encodeURIComponent(presignKey)}&method=${presignMethod}&expires=${expires}`);
+    const {url} = await r.json();
+    document.getElementById('presignURL').textContent = url;
+  } catch(e) {
+    document.getElementById('presignURL').textContent = 'Error';
+  }
+}
+
+document.getElementById('presignExpires').addEventListener('change', refreshPresign);
+
+function copyPresignURL() {
+  const url = document.getElementById('presignURL').textContent;
+  navigator.clipboard.writeText(url).then(() => toast('URL copied!')).catch(() => {
+    const el = document.getElementById('presignURL');
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+}
+
+// ── Modal helpers ─────────────────────────────────────────────────────────────
+
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+document.querySelectorAll('.modal-backdrop').forEach(m => {
+  m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); });
+});
+
+document.getElementById('newBucketName').addEventListener('keydown', e => {
+  if (e.key === 'Enter') createBucket();
+});
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+
+let toastTimer;
+function toast(msg, isError = false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.toggle('error', isError);
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────────────
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  if (bytes < 1024 * 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+  return (bytes / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+}
+
+function fmtDate(s) {
+  const d = new Date(s);
+  return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+}
+
+function shortType(ct) {
+  if (!ct) return 'binary';
+  return ct.split('/')[1]?.split(';')[0] || ct.split('/')[0];
+}
+</script>
+</body>
+</html>
